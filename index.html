@@ -1,0 +1,30 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;overflow:hidden;background:#8cc63f;font:14px monospace}canvas{width:100%;height:100%;image-rendering:pixelated}
+div{position:fixed;left:6px;bottom:6px;background:#fffd;padding:4px}button{position:fixed;right:8px;font:20px monospace;min-width:52px;padding:10px}</style>
+<canvas id=c></canvas><div><span id=s>Waiting for GPS…</span> · © OpenStreetMap contributors</div>
+<button style="top:8px" onclick="z=Math.min(4,z*1.3)">+</button><button style="top:64px" onclick="z=Math.max(.6,z/1.3)">−</button><button style="top:120px" onclick="demo()">Demo</button>
+<script>
+var c=document.getElementById('c'),g=c.getContext('2d'),s=document.getElementById('s'),z=1.6,pos=null,head=-Math.PI/2,ways=[],at=null,busy=0,retry=0,sim=0;
+function M(la,lo){return [lo*111320*Math.cos(la*Math.PI/180),-la*110540]}
+function load(la,lo){var p=M(la,lo);if(busy||Date.now()<retry||(at&&Math.hypot(p[0]-at[0],p[1]-at[1])<400))return;busy=1;s.textContent='Loading map…';
+var a='(around:900,'+la+','+lo+')',q='[out:json][timeout:25];(way[highway]'+a+';way[building]'+a+';way[natural=water]'+a+';way[waterway]'+a+';way[amenity=parking]'+a+';);out tags geom;';
+fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:new URLSearchParams({data:q})}).then(function(r){if(!r.ok)throw r.status;return r.json()}).then(function(j){
+ways=j.elements.filter(function(e){return e.geometry}).map(function(e){return {t:e.tags||{},p:e.geometry.map(function(n){return M(n.lat,n.lon)})}});at=p;busy=0;s.textContent='Map ready'}).catch(function(){busy=0;retry=Date.now()+15000;s.textContent='Map failed, check internet. Retrying…'})}
+function pat(base,line,w,h){var t=document.createElement('canvas');t.width=w*2;t.height=h*2;var x=t.getContext('2d');x.fillStyle=line;x.fillRect(0,0,w*2,h*2);x.fillStyle=base;
+for(var r=0;r<2;r++)for(var i=-1;i<2;i++)x.fillRect(i*w+r*w/2+1,r*h+1,w-2,h-2);return g.createPattern(t,'repeat')}
+var stone=pat('#959b99','#5f6664',18,9),plank=pat('#d2a75c','#9c7436',24,6);
+function path(w){g.beginPath();w.p.forEach(function(q,i){var x=(q[0]-pos[0])*z+c.width/2,y=(q[1]-pos[1])*z+c.height/2;i?g.lineTo(x,y):g.moveTo(x,y)})}
+function line(f,col,wd){g.strokeStyle=col;ways.forEach(function(w){if(f(w)){g.lineWidth=wd(w)*z;path(w);g.stroke()}})}
+function road(w){return w.t.highway&&!/foot|path|steps|cycle|pedestrian/.test(w.t.highway)}
+function rw(w){return /motorway|trunk|primary/.test(w.t.highway)?14:/secondary|tertiary/.test(w.t.highway)?11:7}
+function draw(){c.width=innerWidth/2;c.height=innerHeight/2;g.fillStyle='#8cc63f';g.fillRect(0,0,c.width,c.height);if(!pos)return;g.lineJoin='round';
+ways.forEach(function(w){var t=w.t,f=t.natural=='water'?'#2c46c8':t.building?stone:t.amenity=='parking'?plank:0;if(f){g.fillStyle=f;path(w);g.fill()}});
+line(function(w){return w.t.waterway},'#2c46c8',function(){return 10});line(road,'#e8ebe2',function(w){return rw(w)+3});line(road,'#a9aea9',rw);
+g.font='10px monospace';g.textAlign='center';g.lineWidth=3;var seen={};ways.forEach(function(w){var n=w.t.name;if(!n||seen[n]||!road(w))return;var q=w.p[w.p.length>>1];var x=(q[0]-pos[0])*z+c.width/2,y=(q[1]-pos[1])*z+c.height/2;seen[n]=1;g.strokeStyle='#33421f';g.strokeText(n,x,y);g.fillStyle='#fff';g.fillText(n,x,y)});
+g.save();g.translate(c.width/2,c.height/2);g.rotate(head);function F(x,y,w,h,k){g.fillStyle=k||'#06200f';g.fillRect(x*.75,y*.75,w*.75,h*.75)}
+F(-18,-8,4,16);F(-14,-12,24,4);F(-14,8,24,4);F(-14,-8,24,16,'#d5e8e1');F(10,-8,4,4);F(10,4,4,4);F(10,-4,4,8,'#d5e8e1');F(14,-4,4,8);g.restore()}
+function move(la,lo){var p=M(la,lo);if(pos&&Math.hypot(p[0]-pos[0],p[1]-pos[1])>3)head=Math.atan2(p[1]-pos[1],p[0]-pos[0]);pos=p;load(la,lo);draw()}
+function demo(){if(sim){clearInterval(sim);sim=0;pos=at=null;draw();return}var la=24.7136,lo=46.6753;pos=at=null;retry=0;sim=setInterval(function(){lo+=.00003;move(la,lo)},200)}
+navigator.geolocation.watchPosition(function(p){if(!sim)move(p.coords.latitude,p.coords.longitude)},function(){s.textContent='No GPS signal yet'},{enableHighAccuracy:true});
+onresize=draw;
+</script>
